@@ -1,0 +1,42 @@
+name: Refresh Instagram token
+
+# The Instagram long-lived token lasts 60 days. Refreshing it every week keeps it alive forever.
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # every Monday 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            post.py
+            requirements.txt
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - name: Get a fresh token
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: python post.py refresh-ig-token --out "$RUNNER_TEMP/tok"
+
+      - name: Save it back into the IG_ACCESS_TOKEN secret
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          echo "::add-mask::$(cat "$RUNNER_TEMP/tok")"
+          gh secret set IG_ACCESS_TOKEN --repo "$GITHUB_REPOSITORY" < "$RUNNER_TEMP/tok"
+          rm -f "$RUNNER_TEMP/tok"
+          echo "IG_ACCESS_TOKEN updated."
